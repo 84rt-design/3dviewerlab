@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import occtimportjs from 'occt-import-js'
 // Vite resolves the wasm binary to a served URL
 import wasmUrl from 'occt-import-js/dist/occt-import-js.wasm?url'
@@ -63,18 +64,27 @@ const defaultMaterial = () =>
     color: 0x9a9aa2, metalness: 0.15, roughness: 0.6
   })
 
+// Absolute mm deflection — much more predictable than bounding_box_ratio for packaging.
+// ~0.04 mm chordal error + tight angle → smooth cylinders / bottles.
+const STEP_MESH_PARAMS = {
+  linearUnit: 'millimeter',
+  linearDeflectionType: 'absolute_value',
+  linearDeflection: 0.04,
+  angularDeflection: 0.08
+}
+
 // Build a THREE.Group from occt-import-js result meshes.
 function occtToGroup(result) {
   const group = new THREE.Group()
   for (const m of result.meshes) {
-    const geo = new THREE.BufferGeometry()
+    let geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.Float32BufferAttribute(m.attributes.position.array, 3))
-    if (m.attributes.normal) {
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(m.attributes.normal.array, 3))
-    } else {
-      geo.computeVertexNormals()
-    }
     if (m.index) geo.setIndex(new THREE.Uint32BufferAttribute(m.index.array, 1))
+
+    // Weld coincident verts then average normals → smooth shading (OCCT often
+    // duplicates verts per triangle, which makes computeVertexNormals look flat).
+    geo = mergeVertices(geo, 1e-4)
+    geo.computeVertexNormals()
 
     const mat = defaultMaterial()
     if (m.color) mat.color = new THREE.Color(m.color[0], m.color[1], m.color[2])
@@ -83,6 +93,28 @@ function occtToGroup(result) {
     group.add(mesh)
   }
   return group
+}
+
+// CAD STEP is almost always Z-up; Three.js is Y-up.
+// Always convert Z→Y, then tip elongated parts so the longest axis stands up.
+function autoUpright(root) {
+  root.rotateX(-Math.PI / 2)
+  root.updateMatrixWorld(true)
+
+  const size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3())
+  const dims = [
+    { axis: 'x', v: size.x },
+    { axis: 'y', v: size.y },
+    { axis: 'z', v: size.z }
+  ].sort((a, b) => b.v - a.v)
+
+  const [longest, mid] = dims
+  if (longest.axis === 'y') return
+  if (longest.v / Math.max(mid.v, 1e-9) < 1.15) return
+
+  if (longest.axis === 'z') root.rotateX(-Math.PI / 2)
+  else if (longest.axis === 'x') root.rotateZ(Math.PI / 2)
+  root.updateMatrixWorld(true)
 }
 
 // Dispatch on extension. `data` is an ArrayBuffer.
@@ -104,9 +136,11 @@ export async function loadModel({ name, ext, data }) {
     case 'step':
     case 'stp': {
       const occt = await getOcct()
-      const result = occt.ReadStepFile(new Uint8Array(data), null)
+      const result = occt.ReadStepFile(new Uint8Array(data), STEP_MESH_PARAMS)
       if (!result || !result.success) throw new Error('STEP parse failed')
-      out = { object: occtToGroup(result), format: 'STEP' }
+      const object = occtToGroup(result)
+      autoUpright(object)
+      out = { object, format: 'STEP' }
       break
     }
     default:

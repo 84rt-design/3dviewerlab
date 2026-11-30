@@ -2,8 +2,11 @@ import { app, BrowserWindow, ipcMain, dialog } from 'electron'
 import { fileURLToPath } from 'node:url'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { createRequire } from 'node:module'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const require = createRequire(import.meta.url)
+const APP_VERSION = require('../package.json').version
 
 // Vite injects this in dev; undefined in production build
 const DEV_URL = process.env.VITE_DEV_SERVER_URL
@@ -17,6 +20,7 @@ function createWindow() {
     minWidth: 1100,
     minHeight: 700,
     backgroundColor: '#0d0d0f',
+    title: `3dviewerLAB v${APP_VERSION}`,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

@@ -6,8 +6,14 @@ import { Tree } from './ui/Tree.js'
 import { InfoPanel, meshStats } from './ui/InfoPanel.js'
 import { computeVolume } from './viewer/volume.js'
 import { toOBJ, toFBX } from './viewer/exporters.js'
+import { version as APP_VERSION } from '../package.json'
 
 const $ = (s) => document.querySelector(s)
+
+const verLabel = `v${APP_VERSION}`
+const versionEl = $('#appVersion')
+if (versionEl) versionEl.textContent = verLabel
+document.title = `3dviewerLAB ${verLabel}`
 
 const canvas = $('#three')
 const viewer = new Viewer(canvas)

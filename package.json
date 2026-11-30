@@ -1,6 +1,6 @@
 {
   "name": "3dviewerlab",
-  "version": "0.1.0",
+  "version": "0.1.3",
   "description": "3dviewerLAB — dark 3D viewer/editor for STEP, OBJ, FBX models",
   "main": "dist-electron/main.js",
   "author": "Little Agency",
